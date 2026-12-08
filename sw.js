@@ -1,4 +1,4 @@
-const cacheName = 'meu-mes-v2'
+const cacheName = 'meu-mes-v3'
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
     cache.addAll(['./','./index.html','./manifest.webmanifest','./icon.png','./small.png'].map(path => new Request(path, {cache:'reload'})))
@@ -11,4 +11,5 @@ self.addEventListener('fetch', event => {
     return cache.match(event.request, {ignoreSearch:true})
   }))
 })
+
 
