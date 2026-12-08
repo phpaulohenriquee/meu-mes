@@ -122,6 +122,92 @@ function go(name){page=name;render();scrollTo(0,0)}
 function entries(items){
  return [...items].reverse().map(i=>row(esc(i.note||i.category)+'<small>'+esc([i.date?.split('-').reverse().join('/'),i.category,i.method,i.part].filter(Boolean).join(' · '))+'</small>','<button onclick="edit(\''+i.id+'\')">'+money(i.amount)+'</button>')).join('')||'Nenhum lançamento.'
 }
+function weekendsLeft(date){
+ const month=date.slice(0,7)
+ const weekends=[]
+ for(let day=Number(date.slice(8));day<=days(month);day++){
+  const weekday=new Date(+month.slice(0,4),+month.slice(5)-1,day).getDay()
+  if(weekday===6)weekends.push([day])
+  if(weekday===0){
+   if(weekends.at(-1)?.[0]===day-1)weekends.at(-1).push(day)
+   else weekends.push([day])
+  }
+ }
+ return weekends
+}
+function forecast(m,date,state,calendar){
+ const {items,plan}=state
+ const day=Number(date.slice(8))
+ const remaining=days(m)-day
+ const variable=items.filter(i=>!i.series&&!i.part&&i.date&&i.date<=date)
+ const cash=variable.filter(i=>i.method!==credit&&i.date.startsWith(m))
+ const closeMonth=calendar.close&&calendar.due<=calendar.close?shift(m,-1):m
+ const end=calendar.close?Math.min(calendar.close,days(closeMonth)):days(m)+1
+ const previous=shift(closeMonth,-1)
+ const start=calendar.close?previous+'-'+pad(Math.min(calendar.close,days(previous))):m+'-01'
+ const cycleEnd=calendar.close?closeMonth+'-'+pad(end):shift(m,1)+'-01'
+ const elapsed=Math.max(0,(Date.parse(date)-Date.parse(start))/86400000+1)
+ const cycleDays=(Date.parse(cycleEnd)-Date.parse(start))/86400000
+ const purchases=variable.filter(i=>i.method===credit&&i.date>=start&&i.date<cycleEnd)
+ const breakdown=categories.map(category=>{
+  const inCategory=i=>i.category===category
+  const spent=sum(items.filter(inCategory))
+  const cardExtra=elapsed?Math.round(sum(purchases.filter(inCategory))*Math.max(0,cycleDays-elapsed)/elapsed):0
+  const extra=cardExtra+Math.round(sum(cash.filter(inCategory))*remaining/day)
+  return {category,spent,extra,cardExtra,limit:plan[category]||0}
+ })
+ const card=sum(items.filter(i=>i.method===credit))+breakdown.reduce((s,c)=>s+c.cardExtra,0)
+ const extra=breakdown.reduce((s,c)=>s+c.extra,0)
+ const expenses=(plan.fixed||0)+sum(items)+extra
+ const capacity=(plan.income||0)-expenses
+ return {card,extra,expenses,capacity,margin:capacity-(plan.goal||0),breakdown,
+  sample:cash.length+purchases.length,weekends:weekendsLeft(date),cycleEnd}
+}
+function insights(m){
+ if(m!==today().slice(0,7))return '<section>Selecione o mês atual para ver a previsão e o orçamento dos próximos fins de semana.</section>'
+ const {plan,items}=read(m)
+ const p=forecast(m,today(),read(m),db)
+ const available=Math.max(0,(plan.income||0)-(plan.fixed||0)-(plan.goal||0)-sum(items))
+ const leisure=p.breakdown.find(c=>c.category==='Lazer')
+ const cardDue=p.cycleEnd<=today()
+ const advice=[]
+ if(!plan.income)advice.push('Informe a receita em Ajustes para calcular quanto poderá guardar.')
+ else if(p.margin<0)advice.push('Para preservar o aporte, faltam '+money(-p.margin)+'. '+(-p.margin>p.extra?'Mesmo sem novas compras, revise os compromissos ou ajuste a meta.':'Esse é o corte necessário nos gastos previstos até o fechamento.' ))
+ else if(p.sample)advice.push('Se o ritmo continuar, '+money(p.margin)+' poderão sobrar após o aporte planejado. Confira os compromissos pendentes antes de investir.')
+ if(plan.card&&p.card>plan.card)advice.push('A fatura projetada supera seu limite em '+money(p.card-plan.card)+'.')
+ for(const c of p.breakdown){
+  if(c.limit&&c.spent>c.limit)advice.push(c.category+' já passou do limite em '+money(c.spent-c.limit)+'.')
+  else if(c.limit&&c.spent+c.extra>c.limit)advice.push(c.category+' pode ultrapassar o limite em '+money(c.spent+c.extra-c.limit)+' se o ritmo continuar.')
+  else if(c.limit&&c.spent>=c.limit*.8)advice.push(c.category+' tem apenas '+money(c.limit-c.spent)+' disponíveis no mês.')
+ }
+ const previous=read(shift(m,-1)).items
+ const increases=p.breakdown.map(c=>{
+  const before=sum(previous.filter(i=>i.category===c.category))
+  return {category:c.category,difference:before?c.spent-before:0}
+ }).sort((a,b)=>b.difference-a.difference)
+ if(increases[0].difference>0)advice.push(increases[0].category+' já supera o mês anterior inteiro em '+money(increases[0].difference)+'. Confira se ambos os meses estão completos.')
+ let weekend='Não há mais sábados ou domingos neste mês.'
+ if(p.weekends.length){
+  if(!leisure.limit||!plan.income)weekend='Defina a receita e o limite de Lazer em Ajustes para dividir o saldo entre os fins de semana.'
+  else{
+   const budget=Math.min(Math.max(0,available-(p.extra-leisure.extra)),Math.max(0,leisure.limit-leisure.spent))
+   const each=Math.floor(budget/p.weekends.length)
+   weekend='<strong>'+money(each)+'</strong> por fim de semana para lazer'+
+    '<p>'+money(budget)+' divididos entre '+p.weekends.length+(p.weekends.length===1?' fim de semana restante.</p>':' fins de semana restantes.</p>')+
+    p.weekends.map(w=>row('Dia'+(w.length>1?'s ':' ')+w.join(' e ')+'/'+m.slice(5),money(each))).join('')+
+    '<p><small>O teto usa o menor valor entre o saldo de Lazer e o saldo disponível após o aporte e a previsão das outras categorias. Outros gastos futuros também consomem esse saldo. Evite somar este teto ao valor diário.</small></p>'
+  }
+ }
+ return '<section><h2>Previsão de fechamento</h2>'+
+  (!p.sample?'<p>Sem compras variáveis datadas no período. A estimativa considera apenas os valores registrados.</p>':today().slice(8)<'07'?'<p>Estimativa inicial. Poucos dias de gastos podem distorcer a projeção.</p>':'')+
+  row('Gastos adicionais estimados',money(p.extra))+row('Despesas totais previstas',money(p.expenses))+
+  row(cardDue?'Fatura do ciclo encerrado':'Fatura prevista',money(p.card))+
+  (plan.income?row('Disponível para aporte',money(Math.max(0,p.capacity)))+row('Saldo após aporte planejado',money(p.margin)):'')+
+  '<details><summary>Como foi calculado?</summary>Somamos fixos e lançamentos. Projetamos compras avulsas datadas pela média diária até hoje. Parcelas, séries e itens sem data entram uma vez. '+(db.close?'O cartão segue o ciclo configurado. Compras do próximo ciclo entram no orçamento da próxima fatura.':'Sem calendário do cartão, usamos o mês civil. Configure os dias em Ajustes.')+' A fatura já integra as despesas. Gastos avulsos excepcionais podem elevar a previsão.</details></section>'+
+  '<section><h2>Seu fim de semana</h2>'+weekend+'</section>'+
+  '<section><h2>Como ajustar o mês</h2>'+(advice.length?advice.map(a=>'<p>'+a+'</p>').join(''):'Continue registrando os gastos para acompanhar o orçamento.')+'</section>'
+}
+
 function render(){
  const m=month.value
  const {plan,items}=read(m)
@@ -132,7 +218,7 @@ function render(){
  const card=meter('Fatura Itaú',bill(m),plan.card)
  let html=''
  if(page==='Início')html='<section class="hero">Disponível no mês<strong>'+money(free)+'</strong>'+
- (m===today().slice(0,7)?money(daily)+' por dia até o fim do mês':'')+'</section>'+
+ (m===today().slice(0,7)?money(daily)+' por dia até o fim do mês':'')+'</section>'+insights(m)+
  '<section><h2>Seu orçamento</h2>'+row('Receita',money(plan.income||0))+row('Fixos reservados',money(plan.fixed||0))+row('Aporte planejado',money(plan.goal||0))+row('Gastos lançados',money(spent))+
  '<p>'+(!plan.income?'Configure a receita em Ajustes.':free<0?'Faltam '+money(-free)+' para cumprir o plano. Revise os gastos e o aporte.':'Inclua os compromissos pendentes para atualizar sua margem.')+'</p></section><section>'+card+'<p>Incluída nos gastos lançados.</p><button onclick="go(\'Cartão\')">Ver próximas faturas →</button></section><section><h2>Por categoria</h2>'+limits+'</section>'
  if(page==='Gastos')html='<button class="primary" onclick="edit()">Registrar gasto</button><section><h2>Movimentações</h2><small>Toque no valor para editar ou excluir.</small>'+entries(items)+'</section>'+importPanel()
@@ -144,7 +230,7 @@ function render(){
    return row('<button onclick="month.value=\''+next+'\';render();scrollTo(0,0)">'+next.split('-').reverse().join('/')+'</button>',money(bill(next)))
   }).join('')+'</section>'
  }
- if(page==='Ajustes')html='<section><h2>Orçamento deste mês</h2><p>Reserve apenas fixos sem lançamento. Zero desativa o limite da categoria.</p><form id="plan">'+Object.entries(fields).map(([k,label])=>number(k,label,(plan[k]||0)/100)).join('')+'<button class="primary">Salvar orçamento</button></form></section><section><h2>Cartão Itaú</h2><p>Informe os dois dias ou deixe ambos em zero. Compras a partir do fechamento entram no ciclo seguinte. Confira o mês sugerido com o banco. Alterações valem para novos lançamentos.</p><form id="cycle">'+number('close','Dia de fechamento',db.close,31,1)+number('due','Dia de vencimento',db.due,31,1)+'<button>Salvar calendário</button></form></section><section><h2>Backup local</h2><p>O arquivo contém todos os meses e pode ser lido por quem tiver acesso a ele.</p><button onclick="backup()">Salvar backup</button><p>Restaurar arquivo da versão 1 ou 2</p><input type="file" accept=".json" onchange="restore(this.files[0])"></section><small>Meu Mês · versão 2 · Dados neste dispositivo</small>'
+ if(page==='Ajustes')html='<section><h2>Orçamento deste mês</h2><p>Reserve apenas fixos sem lançamento. Zero desativa o limite da categoria.</p><form id="plan">'+Object.entries(fields).map(([k,label])=>number(k,label,(plan[k]||0)/100)).join('')+'<button class="primary">Salvar orçamento</button></form></section><section><h2>Cartão Itaú</h2><p>Informe os dois dias ou deixe ambos em zero. Compras a partir do fechamento entram no ciclo seguinte. Confira o mês sugerido com o banco. Alterações valem para novos lançamentos.</p><form id="cycle">'+number('close','Dia de fechamento',db.close,31,1)+number('due','Dia de vencimento',db.due,31,1)+'<button>Salvar calendário</button></form></section><section><h2>Backup local</h2><p>O arquivo contém todos os meses e pode ser lido por quem tiver acesso a ele.</p><button onclick="backup()">Salvar backup</button><p>Restaurar arquivo da versão 1 ou 2</p><input type="file" accept=".json" onchange="restore(this.files[0])"></section><small>Meu Mês · versão 3 · Dados neste dispositivo</small>'
  $('view').innerHTML='<h1>'+page+'</h1>'+html
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===page))
  if($('plan'))$('plan').onsubmit=e=>{
@@ -317,4 +403,5 @@ async function preview(file){
 if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
 render()
 </script></body></html>
+
 
