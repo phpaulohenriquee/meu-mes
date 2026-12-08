@@ -120,7 +120,7 @@ function meter(label,value,limit){
 let page='Início'
 function go(name){page=name;render();scrollTo(0,0)}
 function entries(items){
- return [...items].reverse().map(i=>row(esc(i.note||i.category)+'<small>'+esc([i.date?.split('-').reverse().join('/'),i.category,i.method,i.part].filter(Boolean).join(' · '))+'</small>','<button onclick="edit(\''+i.id+'\')">'+money(i.amount)+'</button>')).join('')||'Nenhum lançamento.'
+ return [...items].reverse().map(i=>row(esc(i.note||i.category)+'<small>'+esc([i.date?.split('-').reverse().join('/'),i.category,i.method,i.part,i.projected?'Prevista':''].filter(Boolean).join(' · '))+'</small>','<button onclick="edit(\''+i.id+'\')">'+money(i.amount)+'</button>')).join('')||'Nenhum lançamento.'
 }
 function weekendsLeft(date){
  const month=date.slice(0,7)
@@ -139,7 +139,7 @@ function forecast(m,date,state,calendar){
  const {items,plan}=state
  const day=Number(date.slice(8))
  const remaining=days(m)-day
- const variable=items.filter(i=>!i.series&&!i.part&&i.date&&i.date<=date)
+ const variable=items.filter(i=>!i.series&&!i.part&&!(i.method===credit&&installment(i))&&i.date&&i.date<=date)
  const cash=variable.filter(i=>i.method!==credit&&i.date.startsWith(m))
  const closeMonth=calendar.close&&calendar.due<=calendar.close?shift(m,-1):m
  const end=calendar.close?Math.min(calendar.close,days(closeMonth)):days(m)+1
@@ -152,7 +152,7 @@ function forecast(m,date,state,calendar){
  const breakdown=categories.map(category=>{
   const inCategory=i=>i.category===category
   const spent=sum(items.filter(inCategory))
-  const cardExtra=elapsed?Math.round(sum(purchases.filter(inCategory))*Math.max(0,cycleDays-elapsed)/elapsed):0
+  const cardExtra=elapsed&&(!state.status||state.status==='Aberta')?Math.round(sum(purchases.filter(inCategory))*Math.max(0,cycleDays-elapsed)/elapsed):0
   const extra=cardExtra+Math.round(sum(cash.filter(inCategory))*remaining/day)
   return {category,spent,extra,cardExtra,limit:plan[category]||0}
  })
@@ -169,7 +169,7 @@ function insights(m){
  const p=forecast(m,today(),read(m),db)
  const available=Math.max(0,(plan.income||0)-(plan.fixed||0)-(plan.goal||0)-sum(items))
  const leisure=p.breakdown.find(c=>c.category==='Lazer')
- const cardDue=p.cycleEnd<=today()
+ const cardDue=p.cycleEnd<=today()||['Fechada','Paga'].includes(read(m).status)
  const advice=[]
  if(!plan.income)advice.push('Informe a receita em Ajustes para calcular quanto poderá guardar.')
  else if(p.margin<0)advice.push('Para preservar o aporte, faltam '+money(-p.margin)+'. '+(-p.margin>p.extra?'Mesmo sem novas compras, revise os compromissos ou ajuste a meta.':'Esse é o corte necessário nos gastos previstos até o fechamento.' ))
@@ -225,13 +225,15 @@ function render(){
  if(page==='Cartão'){
   const closing=shift(m,db.due<=db.close?-1:0)
   const dates=db.close?'Fechamento previsto em '+Math.min(db.close,days(closing))+'/'+closing.slice(5)+' · Vencimento em '+Math.min(db.due,days(m))+'/'+m.slice(5):'Configure fechamento e vencimento em Ajustes.'
-  html='<section>'+card+'<p>'+dates+'</p>'+entries(items.filter(i=>i.method===credit))+'</section><section><h2>Próximas 12 faturas</h2><small>Valores já lançados, incluindo parcelas e recorrências.</small>'+Array.from({length:12},(_,i)=>{
+  html='<section>'+card+'<p>'+dates+'</p>'+statusPanel(m)+entries(items.filter(i=>i.method===credit))+'</section><section><h2>Próximas faturas</h2><small>Valores já lançados, incluindo parcelas e recorrências.</small>'+Array.from({length:invoiceHorizon(m)},(_,i)=>{
    const next=shift(m,i+1)
    return row('<button onclick="month.value=\''+next+'\';render();scrollTo(0,0)">'+next.split('-').reverse().join('/')+'</button>',money(bill(next)))
   }).join('')+'</section>'
  }
- if(page==='Ajustes')html='<section><h2>Orçamento deste mês</h2><p>Reserve apenas fixos sem lançamento. Zero desativa o limite da categoria.</p><form id="plan">'+Object.entries(fields).map(([k,label])=>number(k,label,(plan[k]||0)/100)).join('')+'<button class="primary">Salvar orçamento</button></form></section><section><h2>Cartão Itaú</h2><p>Informe os dois dias ou deixe ambos em zero. Compras a partir do fechamento entram no ciclo seguinte. Confira o mês sugerido com o banco. Alterações valem para novos lançamentos.</p><form id="cycle">'+number('close','Dia de fechamento',db.close,31,1)+number('due','Dia de vencimento',db.due,31,1)+'<button>Salvar calendário</button></form></section><section><h2>Backup local</h2><p>O arquivo contém todos os meses e pode ser lido por quem tiver acesso a ele.</p><button onclick="backup()">Salvar backup</button><p>Restaurar arquivo da versão 1 ou 2</p><input type="file" accept=".json" onchange="restore(this.files[0])"></section><small>Meu Mês · versão 3 · Dados neste dispositivo</small>'
+ if(page==='Ajustes')html='<section><h2>Orçamento deste mês</h2><p>Reserve apenas fixos sem lançamento. Zero desativa o limite da categoria.</p><form id="plan">'+Object.entries(fields).map(([k,label])=>number(k,label,(plan[k]||0)/100)).join('')+'<button class="primary">Salvar orçamento</button></form></section><section><h2>Cartão Itaú</h2><p>Informe os dois dias ou deixe ambos em zero. Compras a partir do fechamento entram no ciclo seguinte. Confira o mês sugerido com o banco. Alterações valem para novos lançamentos.</p><form id="cycle">'+number('close','Dia de fechamento',db.close,31,1)+number('due','Dia de vencimento',db.due,31,1)+'<button>Salvar calendário</button></form></section><section><h2>Backup local</h2><p>O arquivo contém todos os meses e pode ser lido por quem tiver acesso a ele.</p><button onclick="backup()">Salvar backup</button><p>Restaurar arquivo da versão 1 ou 2</p><input type="file" accept=".json" onchange="restore(this.files[0])"></section><small>Meu Mês · versão 3.1 · Dados neste dispositivo</small>'
  $('view').innerHTML='<h1>'+page+'</h1>'+html
+ const statusInput=document.querySelector('[name=status]')
+ if(statusInput)statusInput.onchange=()=>save(d=>write(d,m).status=statusInput.value)
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===page))
  if($('plan'))$('plan').onsubmit=e=>{
   e.preventDefault()
@@ -318,7 +320,7 @@ async function restore(file){
  }catch(e){alert('Não foi possível restaurar. '+e.message)}
 }
 function importPanel(){
- return '<section><h2>Importar gastos do Itaú</h2><p>Escolha um extrato OFX ou CSV, ou uma fatura CSV. Revise os débitos e desmarque transferências, fixos já reservados e pagamentos de fatura. Créditos ficam fora do orçamento.</p>'+select('source','Origem',['Extrato','Fatura'])+'<input type="file" accept=".csv,.ofx" onchange="preview(this.files[0])"></section>'
+ return '<section><h2>Importar gastos do Itaú</h2><p>Escolha um extrato OFX ou CSV, ou uma fatura Excel (.xlsx) ou CSV. Revise os débitos e desmarque transferências, fixos já reservados e pagamentos de fatura. Créditos ficam fora do orçamento.</p>'+select('source','Origem',['Extrato','Fatura'])+'<input type="file" accept=".csv,.ofx,.xlsx" onchange="preview(this.files[0]);this.value=null"></section>'
 }
 function csv(text,sep){
  const rows=[]
@@ -368,40 +370,259 @@ function parseFile(text,card){
  }
  return rows.map(([date,note,raw])=>({date:parseDate(date),note:note||'',amount:parseAmount(raw)*(card?1:-1)}))
 }
+// Read only worksheet values. No spreadsheet code or external relationships run.
+async function workbookRows(buffer){
+ const view=new DataView(buffer)
+ const u16=p=>view.getUint16(p,true)
+ const u32=p=>view.getUint32(p,true)
+ let end=buffer.byteLength-22
+ while(end>=0&&u32(end)!==0x06054b50)end--
+ check(end>=0)
+ const files=new Map()
+ const decoder=new TextDecoder()
+ let pos=u32(end+16)
+ for(let n=0;n<u16(end+10);n++){
+  check(u32(pos)===0x02014b50)
+  const length=u16(pos+28)
+  const name=decoder.decode(buffer.slice(pos+46,pos+46+length))
+  files.set(name,pos)
+  pos+=46+length+u16(pos+30)+u16(pos+32)
+ }
+ async function xml(name){
+  const entry=files.get(name)
+  check(entry!==undefined)
+  const offset=u32(entry+42)
+  const start=offset+30+u16(offset+26)+u16(offset+28)
+  const size=u32(entry+24)
+  check(size<12000000)
+  const blob=new Blob([buffer.slice(start,start+u32(entry+20))])
+  const method=u16(entry+10)
+  check(method===0||method===8)
+  const stream=method===8?blob.stream().pipeThrough(new DecompressionStream('deflate-raw')):blob.stream()
+  const reader=stream.getReader()
+  const bytes=new Uint8Array(size)
+  let count=0
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   bytes.set(value,count)
+   count+=value.length
+  }
+  check(count===size)
+  const doc=new DOMParser().parseFromString(decoder.decode(bytes),'application/xml')
+  check(!doc.querySelector('parsererror'))
+  return doc
+ }
+ const strings=files.has('xl/sharedStrings.xml')?Array.from((await xml('xl/sharedStrings.xml')).querySelectorAll('si'),s=>s.textContent):[]
+ const sheet=await xml('xl/worksheets/sheet1.xml')
+ return Array.from(sheet.querySelectorAll('sheetData row'),row=>{
+  const values=[]
+  for(const cell of row.querySelectorAll('c')){
+   const col=cell.getAttribute('r').match(/^[A-Z]+/)[0]
+   if(col.length>1)continue
+   const type=cell.getAttribute('t')
+   const value=cell.querySelector('v')?.textContent||''
+   values[col.charCodeAt(0)-65]=type==='s'?strings[+value]:type==='inlineStr'?cell.textContent:value
+  }
+  return values
+ })
+}
+function excelDate(value){
+ if(/^\d{5}(\.0+)?$/.test(value))return new Date((Number(value)-25569)*86400000).toISOString().slice(0,10)
+ return parseDate(value)
+}
+function itau(rows){
+ const header=rows.findIndex(row=>row.some(v=>clean(v)==='parcelamento'))
+ check(header>=0)
+ const names=rows[header].map(clean)
+ const col=name=>names.indexOf(name)
+ const summary=rows.findIndex(row=>row.some(v=>clean(v)==='vencimento'))
+ const summaryValue=name=>rows[summary+1]?.[rows[summary]?.map(clean).indexOf(name)]
+ const due=excelDate(summaryValue('vencimento'))
+ const total=parseAmount(summaryValue('valor total'))
+ const items=[]
+ let credits=0
+ for(const row of rows.slice(header+1)){
+  const date=excelDate(row[col('data')])
+  if(!validDate(date))continue
+  const note=row[col('lancamento')]?.trim()
+  const amount=parseAmount(row[col('valor')])
+  check(note&&Number.isSafeInteger(amount))
+  if(/^pagamento (com saldo|de fatura|recebido)/.test(clean(note))&&amount<0)continue
+  if(amount<0){credits-=amount;continue}
+  if(amount)items.push({date,note:[note,row[col('parcelamento')]?.trim()].filter(Boolean).join(' - '),amount})
+ }
+ // Only cancel a fee when the matching discounts fully offset it.
+ const discounts=rows.slice(header+1).filter(r=>/^reducao mensalidade/.test(clean(r[col('lancamento')]||''))).reduce((s,r)=>s-parseAmount(r[col('valor')]),0)
+ const fee=items.findIndex(i=>/^mensalidade - plano/.test(clean(i.note))&&i.amount===discounts)
+ if(fee>=0){items.splice(fee,1);credits-=discounts}
+ return {items,total,due,credits}
+}
+function installment(item){
+ const match=(item.part||item.note||'').match(/(?:^|\s)(?:parcela\s*)?(\d{1,3})\s*(?:de|\/)\s*(\d{1,3})\s*$/i)
+ if(!match||+match[1]<1||+match[1]>+match[2]||+match[2]>120)return null
+ return {number:+match[1],total:+match[2]}
+}
+function merchant(i){
+ return clean(i.note).replace(/\s*(?:-\s*)?(?:parcela\s*)?\d+\s*(?:de|\/)\s*\d+\s*$/,'').replace(/[^a-z0-9]+/g,' ').trim()
+}
+function suggestCategory(i){
+ const name=merchant(i)
+ const known=Object.values(db.months).flatMap(s=>s.items).find(j=>j.category!=='Outros'&&merchant(j)===name)
+ if(known)return known.category
+ for(const [pattern,category] of [
+  [/ifood|rappi/,'Delivery'],[/uber|^99|posto |estacionamento/,'Transporte'],
+  [/supermerc|carrefour|atacadao|pao de acucar/,'Mercado'],
+  [/cinema|cinemark|netflix|spotify|hbo|restaur|pizza|hamburg|bar |prime br/,'Lazer'],
+  [/airbnb|booking|latam|gol linhas|hotel/,'Viagens'],
+  [/amazon|mercado livre|shopee|magalu/,'Compras']
+ ])if(pattern.test(name))return category
+ return 'Outros'
+}
+function samePurchase(a,b){
+ const x=installment(a),y=installment(b)
+ return a.method===b.method&&merchant(a)===merchant(b)&&x?.number===y?.number&&x?.total===y?.total
+}
+function project(d,item,m){
+ const part=installment(item)
+ if(!part||item.method!==credit)return 0
+ item.series ||= crypto.randomUUID()
+ let added=0
+ for(let n=part.number+1;n<=part.total;n++){
+  const period=shift(m,n-part.number)
+  const state=write(d,period)
+  const next={...item,id:crypto.randomUUID(),note:item.note.replace(/\s*(?:-\s*)?(?:parcela\s*)?\d+\s*(?:de|\/)\s*\d+\s*$/i,''),part:'Parcela '+n+'/'+part.total,period,projected:true}
+  delete next.origin
+  const linked=state.items.find(j=>j.series===item.series)
+  if(linked){
+   if(linked.projected&&linked.category==='Outros')linked.category=item.category
+   continue
+  }
+  const previous=state.items.find(j=>!j.series&&samePurchase(j,next)&&j.date===item.date&&Math.abs(j.amount-item.amount)<=1)
+  if(previous){previous.series=item.series;continue}
+  state.items.push(next)
+  added++
+ }
+ return added
+}
+function invoiceHorizon(m){
+ let count=12
+ for(const [period,state] of Object.entries(db.months)){
+  if(period<=m||!state.items.some(i=>i.method===credit))continue
+  const distance=(Number(period.slice(0,4))-Number(m.slice(0,4)))*12+Number(period.slice(5))-Number(m.slice(5))
+  count=Math.max(count,Math.min(distance,120))
+ }
+ return count
+}
+function statusPanel(m){
+ return select('status','Situação da fatura',['Aberta','Fechada','Paga'],read(m).status||'Aberta')+
+ '<small>Atualize a situação manualmente. Marcar como paga mantém as compras no orçamento sem criar outra despesa.</small><button class="primary" onclick="reviewCurrent()">Revisar categorias e parcelas</button>'
+}
+function reviewCurrent(){
+ const m=month.value
+ const items=read(m).items.filter(i=>i.method===credit&&!i.projected)
+ if(!items.length)return alert('Selecione o mês da fatura importada.')
+ const lines=items.map((i,n)=>{
+  const p=installment(i)
+  const category=i.category==='Outros'?suggestCategory(i):i.category
+  return '<section>'+esc(i.note)+' · '+money(i.amount)+select('cat'+n,'Categoria',categories,category)+
+   (p&&p.number<p.total?'<label><input type="checkbox" checked name="future'+n+'"> Conferir as '+(p.total-p.number)+' parcelas restantes</label>':'')+'</section>'
+ }).join('')
+ show('Revisar fatura','<p>Confira as sugestões em Outros. Ao salvar, o app cria as parcelas que faltam pelo mesmo valor mensal. Desmarque compras já quitadas.</p><form id="review">'+lines+'<button class="primary">Salvar e gerar parcelas</button></form>')
+ $('review').onsubmit=e=>{
+  e.preventDefault()
+  const f=new FormData(e.target)
+  let added=0
+  save(d=>{
+   items.forEach((source,n)=>{
+    const i=d.months[m].items.find(j=>j.id===source.id)
+    i.category=f.get('cat'+n)
+    if(f.has('future'+n))added+=project(d,i,m)
+   })
+  })
+  if(!$('modal').open)alert(added+' parcelas adicionadas às próximas faturas.')
+ }
+}
+
 async function preview(file){
  if(!file)return
+ const selected=month.value
+ const excel=/\.xlsx$/i.test(file.name)
+ const card=excel||document.querySelector('[name=source]').value==='Fatura'
  try{
   const bytes=await file.arrayBuffer()
-  let text=new TextDecoder().decode(bytes)
-  if(text.includes('�'))text=new TextDecoder('windows-1252').decode(bytes)
-  const card=document.querySelector('[name=source]').value==='Fatura'
-  const rows=parseFile(text,card)
+  let report,rows
+  if(excel){
+   report=itau(await workbookRows(bytes))
+   rows=report.items
+  }else{
+   let text=new TextDecoder().decode(bytes)
+   if(text.includes('�'))text=new TextDecoder('windows-1252').decode(bytes)
+   rows=parseFile(text,card)
+  }
+  const period=validDate(report?.due)?report.due.slice(0,7):selected
   const valid=rows.filter(i=>validDate(i.date)&&i.amount>0&&i.note)
   check(valid.length)
+  const reserved=new Set()
   const seen=new Set()
-  const existing=Object.values(db.months).flatMap(s=>s.items)
+  const matches=[]
   const lines=valid.map((i,n)=>{
-   i.period=card?month.value:i.date.slice(0,7)
+   i.period=card?period:i.date.slice(0,7)
    i.method=card?credit:'Conta Itaú'
-   const signature=JSON.stringify([i.date,clean(i.note),i.amount])
-   const duplicate=seen.has(signature)||existing.some(j=>j.origin===signature||j.amount===i.amount&&(j.date===i.date||j.period===i.period&&clean(j.note)===clean(i.note)))
-   seen.add(signature)
-   i.origin=signature
-   const reason=duplicate?'Possível repetição':/fatura|pagamento recebido|pagto cart|transferencia/.test(clean(i.note))?'Revisar transferência ou pagamento':''
-   return '<section><label><input type="checkbox" name="take'+n+'" '+(reason?'':'checked')+'>'+esc(i.note)+' · '+money(i.amount)+'</label><small>'+i.date+' · Orçamento '+i.period+' '+reason+'</small>'+select('cat'+n,'Categoria',categories,'Outros')+'</section>'
+   i.origin=JSON.stringify([i.date,clean(i.note),i.amount])
+   const existing=read(i.period).items
+   const candidates=existing.filter(j=>!reserved.has(j.id)&&samePurchase(i,j))
+   const exact=candidates.find(j=>!j.projected&&(j.origin===i.origin||j.date===i.date&&j.amount===i.amount))
+   const forecasts=candidates.filter(j=>j.projected||(!j.origin&&j.series&&installment(j)))
+   const dated=forecasts.filter(j=>j.date===i.date)
+   const match=!exact&&(dated.length===1?dated[0]:forecasts.length===1&&forecasts[0])
+   const duplicate=exact||seen.has(i.origin)||candidates.length||existing.some(j=>j.amount===i.amount&&j.date===i.date)
+   if(exact||match)reserved.add((exact||match).id)
+   seen.add(i.origin)
+   matches[n]=match
+   const reason=match?'Atualizar parcela existente de '+money(match.amount):duplicate?'Possível repetição. Confira antes de incluir.':/fatura|pagamento recebido|pagto cart|transferencia/.test(clean(i.note))?'Confira este pagamento.':''
+   const category=match?.category&&match.category!=='Outros'?match.category:suggestCategory(i)
+   return '<section><label><input type="checkbox" name="take'+n+'" '+(match||!reason?'checked':'')+'>'+esc(i.note)+' · '+money(i.amount)+'</label><small>'+i.date+' · '+i.period+' '+reason+'</small>'+select('cat'+n,'Categoria',categories,category)+'</section>'
   }).join('')
-  show('Revisar importação','<p>'+valid.length+' gastos encontrados. '+(rows.length-valid.length)+' linhas ignoradas por sinal ou formato. '+(card?'Fatura positiva no mês selecionado.':'Débitos negativos no mês da transação.')+'</p><form id="batch">'+lines+'<button class="primary">Importar selecionados</button></form>')
-  $('batch').onsubmit=e=>{
-   e.preventDefault()
-   const f=new FormData(e.target)
-   save(d=>valid.forEach((i,n)=>{
-    if(f.has('take'+n))write(d,i.period).items.push({...i,category:f.get('cat'+n)})
-   }))
+  const summary=report?'<p>Vencimento '+esc(report.due)+' · Total informado '+(Number.isFinite(report.total)?money(report.total):'indisponível')+'</p><p>Pagamentos anteriores e mensalidades integralmente compensadas foram desconsiderados. Outros créditos fora da importação somam '+money(report.credits)+'.</p>':''
+  show('Revisar importação',summary+'<p>'+valid.length+' gastos encontrados. Confira as categorias e as possíveis repetições.</p><form id="batch">'+lines+
+   (card?'<label><input type="checkbox" name="future" checked> Gerar parcelas restantes pelo valor atual</label><p id="result"></p>':'')+
+   '<button class="primary">Importar selecionados</button></form>')
+  const form=$('batch')
+  function updateTotal(){
+   if(!card)return
+   const f=new FormData(form)
+   let total=bill(period)
+   valid.forEach((i,n)=>{if(f.has('take'+n))total+=i.amount-(matches[n]?.amount||0)})
+   $('result').textContent='Fatura após importar em '+period+' · '+money(total)+(Number.isFinite(report?.total)&&total!==report.total?' · Diferença em relação ao banco de '+money(total-report.total)+'. Confira os lançamentos.':'')
   }
- }catch(e){alert('Confira o formato. Use OFX de conta ou CSV com data, descrição e valor. Extrato com débitos negativos e fatura com compras positivas.')}
+  form.onchange=updateTotal
+  updateTotal()
+  form.onsubmit=e=>{
+   e.preventDefault()
+   const f=new FormData(form)
+   save(d=>{
+    valid.forEach((i,n)=>{
+     if(!f.has('take'+n))return
+     const state=write(d,i.period)
+     const match=matches[n]
+     const item=match?state.items.find(j=>j.id===match.id):{id:crypto.randomUUID()}
+     Object.assign(item,i,{category:f.get('cat'+n),projected:false})
+     delete item.part
+     if(!match)state.items.push(item)
+     if(f.has('future'))project(d,item,i.period)
+    })
+    if(card)month.value=period
+   })
+  }
+ }catch(e){alert('Confira o arquivo. Use a fatura Excel (.xlsx) do Itaú, CSV ou extrato OFX. '+e.message)}
 }
+
 if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
 render()
 </script></body></html>
+
+
+
 
 
