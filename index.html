@@ -1,139 +1,320 @@
 <!doctype html>
-<html lang="pt-BR">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><title>Meu mês</title>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101719"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><title>Meu Mês</title>
 <style>
 *{box-sizing:border-box}
-body{margin:auto;max-width:860px;padding:22px;background:#101719;color:#f4faf7;font:16px system-ui;color-scheme:dark}
-header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-h1{font-size:24px}h2{font-size:18px;margin:0 0 15px}
-section,details,dialog{background:#1c272a;border:1px solid #344245;border-radius:20px;padding:20px;margin:14px 0}
-.hero{background:#acf2cc;color:#10382b}
-strong{display:block;font-size:clamp(26px,6vw,42px);letter-spacing:-1px;margin:6px 0}
-small,p{line-height:1.5}small{color:#bdcdce}
-button,input,select{font:inherit;border-radius:12px;padding:11px;border:1px solid #485758;max-width:100%}
-input,select{display:block;width:100%;margin:5px 0 14px;background:#101719}
+body{margin:auto;max-width:680px;background:#101719;color:#f5faf7;font:16px/1.45 system-ui;color-scheme:dark;padding:calc(16px + env(safe-area-inset-top)) 17px calc(108px + env(safe-area-inset-bottom))}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header img{width:38px;vertical-align:middle}
+h1{font-size:26px;letter-spacing:-1px}h2{font-size:18px;margin:0 0 12px}
+section,dialog{background:#1b2528;border:1px solid #344044;border-radius:22px;padding:19px;margin:15px 0;overflow-wrap:anywhere}
+.hero{background:linear-gradient(125deg,#b6f6ce,#80dfca);color:#0b352a;padding:24px}
+strong{display:block;font-size:clamp(27px,8vw,42px);letter-spacing:-1px;margin:6px 0}
+small{display:block;color:#bac9cb;font-size:14px}
+button,input,select{font:inherit;border-radius:12px;padding:11px;border:1px solid #455357;max-width:100%;min-width:0}
+button{background:#253235;color:white;cursor:pointer}
+input,select{display:block;width:100%;background:#101719;margin:5px 0 14px}
 header input{width:155px;margin:0}
-button,summary{cursor:pointer}button{background:#293638;color:white}
-.primary{background:#acf2cc;color:#12372a;font-weight:700;width:100%}
-.hero button{width:100%;background:#10382b}
-progress{width:100%;height:13px;accent-color:#76e0b3;margin:7px 0 17px}
-.over{accent-color:coral;color:#ffb69d}
-dialog{width:min(420px,94vw);margin:auto;color:white}
+.primary,nav .add{background:#acf2cc;color:#12372a;font-weight:700}
+.primary{width:100%;margin:10px 0}
+nav{position:fixed;bottom:0;left:0;right:0;margin:auto;max-width:680px;background:#182124;border-top:1px solid #354347;padding:10px 8px calc(12px + env(safe-area-inset-bottom));gap:0}
+nav button{background:none;border:none;color:#bbc9cc;font-size:13px;padding:9px 5px;min-height:46px}
+nav .active{color:#acf2cc;background:#263a35}
+nav .add{font-size:23px;width:48px}
+.line{padding:13px 0;border-bottom:1px solid #334043}
+.line b{flex-shrink:0}
+.line span{min-width:0}
+progress{width:100%;height:14px;accent-color:#87e3bb}
+.warn{color:#ffb392;accent-color:coral}
+dialog{margin:auto;width:min(460px,96vw);max-height:90dvh;color:white}
 dialog::backdrop{background:#000b}
-summary{font-weight:600;margin-bottom:12px}
-.entry{padding:12px 0;border-top:1px solid #384447;overflow-wrap:anywhere}
-@media(min-width:730px){main{display:grid;grid-template-columns:1fr 1fr;gap:18px}}
-</style>
-<header><h1>Meu mês</h1><input type="month" id="month" aria-label="Mês do orçamento" required></header>
-<main><div>
-<section class="hero">Disponível no mês<strong id="balance"></strong><div id="daily"></div><p id="math"></p><button id="add">＋ Registrar gasto</button></section>
-<section><h2>Cartão Itaú</h2><div id="card"></div><small>Compras atribuídas à fatura deste mês. Escolha o mês da fatura ao lançar a compra.</small></section>
-<section><h2>Planejamento</h2><div id="tip"></div></section>
-</div><div>
-<section><h2>Limites por categoria</h2><div id="bars"></div><small>O cartão já está incluído nas categorias. Limite zero deixa a categoria sem teto.</small></section>
-<details><summary>Editar orçamento e limites</summary><form id="settings"></form></details>
-<section><h2>Lançamentos</h2><div id="list"></div></section>
-</div></main><button onclick="backup()">Salvar backup</button><script>function backup(){const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));link.download="meu-mes.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)}</script>
-<small>Dados salvos apenas neste navegador. Reserve as despesas fixas no orçamento e registre aqui somente os demais gastos. Para compras parceladas, lance cada parcela no mês correspondente.</small>
-<dialog id="modal"><form id="expense">
-<h2>Novo gasto</h2>
-<label>Valor em reais<input name="amount" type="number" min=".01" step=".01" required inputmode="decimal"></label>
-<label>Descrição<input name="note" maxlength="70" placeholder="Ex. almoço"></label>
-<label>Categoria<select name="category"></select></label>
-<label>Pagamento<select name="method"><option>Cartão Itaú</option><option>Pix</option><option>Débito</option><option>Dinheiro</option></select></label>
-<label>Mês do orçamento ou da fatura<input name="period" type="month" required></label>
-<button class="primary">Salvar gasto</button><button type="button" id="cancel">Cancelar</button>
-</form></dialog>
+input[type=checkbox]{display:inline;width:22px;height:22px;vertical-align:middle}
+summary{cursor:pointer;padding:10px 0}
+</style></head><body>
+<header><b><img src="icon.png" alt=""> Meu Mês</b><input id="month" type="month" aria-label="Mês do orçamento"></header>
+<main id="view"></main>
+<nav><button onclick="go('Início')">Início</button><button onclick="go('Gastos')">Gastos</button><button class="add" aria-label="Novo gasto" onclick="edit()">＋</button><button onclick="go('Cartão')">Cartão</button><button onclick="go('Ajustes')">Ajustes</button></nav>
+<dialog id="modal"></dialog>
 <script>
-const el=id=>document.getElementById(id)
+const $=id=>document.getElementById(id)
 const categories=['Delivery','Mercado','Lazer','Transporte','Compras','Viagens','Outros']
-const labels={income:'Receita líquida recebida',fixed:'Despesas fixas reservadas',goal:'Aporte planejado',card:'Teto da fatura',...Object.fromEntries(categories.map(c=>[c,c]))}
+const fields={income:'Receita líquida',fixed:'Fixos reservados fora dos lançamentos',goal:'Aporte planejado',card:'Limite da fatura',...Object.fromEntries(categories.map(c=>[c,c]))}
+const credit='Cartão Itaú'
+const methods=[credit,'Pix','Débito','Dinheiro','Conta Itaú']
 const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
-const cents=value=>Math.round(Number(value)*100)
-const today=()=>new Date().toLocaleDateString('sv-SE').slice(0,7)
-const month=el('month')
-month.value=today()
-const key='meu-mes-v1'
-const data=JSON.parse(localStorage.getItem(key)||'{}')
-const defaults={income:0,fixed:0,goal:0,card:0}
-function current(){
- return data[month.value]??={plan:{...defaults},items:[]}
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const pad=n=>String(n).padStart(2,'0')
+function today(){
+ const d=new Date()
+ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
 }
-function save(){
- try{localStorage.setItem(key,JSON.stringify(data))}
- catch(error){alert('Falha ao salvar. As alterações desta sessão podem ser perdidas.')}
+function shift(m,n){
+ const d=new Date(+m.slice(0,4),+m.slice(5)-1+n,1)
+ return d.getFullYear()+'-'+pad(d.getMonth()+1)
+}
+const days=m=>new Date(+m.slice(0,4),+m.slice(5),0).getDate()
+const validMonth=m=>/^[1-9]\d{3}-(0[1-9]|1[012])$/.test(m)
+const validDate=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&validMonth(d.slice(0,7))&&+d.slice(8)>0&&+d.slice(8)<=days(d.slice(0,7))
+function invoice(date,settings){
+ const m=date.slice(0,7)
+ const after=+date.slice(8)>=Math.min(settings.close,days(m))
+ return shift(m,Number(after)+Number(settings.due<=settings.close))
+}
+function split(amount,count,repeat){
+ return Array.from({length:count},(_,i)=>repeat?amount:Math.floor(amount/count)+Number(i<amount%count))
+}
+function check(ok){if(!ok)throw Error('Dados inválidos. Confira o arquivo ou os valores.')}
+function normalize(raw){
+ const db=raw?.version===2?raw:{version:2,close:0,due:0,months:raw}
+ check(db.months&&typeof db.months==='object'&&!Array.isArray(db.months))
+ for(const day of [db.close,db.due])check(Number.isInteger(day)&&day>=0&&day<=31)
+ check(Boolean(db.close)===Boolean(db.due))
+ for(const [m,state] of Object.entries(db.months)){
+  check(validMonth(m)&&state.plan&&Array.isArray(state.items))
+  for(const [k,v] of Object.entries(state.plan))check(Object.hasOwn(fields,k)&&Number.isSafeInteger(v)&&v>=0)
+  for(const i of state.items){
+   check(Number.isSafeInteger(i.amount)&&i.amount>0&&categories.includes(i.category)&&methods.includes(i.method)&&typeof i.note==='string')
+   check(!i.date||validDate(i.date))
+   i.id ||= crypto.randomUUID()
+   check(/^[a-f0-9-]{36}$/.test(i.id))
+  }
+ }
+ return db
+}
+const key='meu-mes-v2'
+let snapshot=localStorage.getItem(key)
+let db
+try{
+ db=normalize(JSON.parse(snapshot??localStorage.getItem('meu-mes-v1')??'{}'))
+}catch(error){
+ $('view').textContent='Não foi possível abrir os dados locais. Preserve os dados do navegador para recuperação.'
+ throw error
+}
+function save(change){
+ if(localStorage.getItem(key)!==snapshot)return alert('Os dados mudaram em outra janela. Reabra o aplicativo.')
+ try{
+  const next=structuredClone(db)
+  change(next)
+  const json=JSON.stringify(normalize(next))
+  localStorage.setItem(key,json)
+  snapshot=json
+  db=next
+ }catch(e){alert('Alteração não salva. '+e.message);return}
+ $('modal').close()
  render()
 }
-function totals({plan,items}){
- const spent=items.reduce((sum,item)=>sum+item.amount,0)
- const card=items.filter(item=>item.method==='Cartão Itaú').reduce((sum,item)=>sum+item.amount,0)
- return {spent,card,free:plan.income-plan.fixed-plan.goal-spent}
-}
+const month=$('month')
+month.value=today().slice(0,7)
+month.onchange=()=>{if(!validMonth(month.value))month.value=today().slice(0,7);render()}
+const empty=()=>({plan:{},items:[]})
+const read=m=>db.months[m]??empty()
+const write=(d,m)=>d.months[m]??=empty()
+const sum=items=>items.reduce((s,i)=>s+i.amount,0)
+const bill=m=>sum(read(m).items.filter(i=>i.method===credit))
+const row=(a,b)=>'<div class="row line"><span>'+a+'</span><b>'+b+'</b></div>'
 function meter(label,value,limit){
- const remaining=limit-value
- const bar=limit?'<progress class="'+(remaining<0?'over':'')+'" value="'+Math.min(value,limit)+'" max="'+limit+'"></progress><small>'+ (remaining<0?'Excesso de ':'Restam ')+money(Math.abs(remaining))+'</small>':'<small>Sem teto</small>'
- return '<p class="row"><b>'+label+'</b>'+money(value)+'</p>'+bar
+ const left=limit-value
+ return row(label,money(value))+(limit?'<progress class="'+(left<0?'warn':'')+'" max="'+limit+'" value="'+Math.min(value,limit)+'"></progress><small>'+(left<0?'Excesso de ':'Restam ')+money(Math.abs(left))+' de '+money(limit)+'</small>':'<small>Sem limite definido</small>')
+}
+let page='Início'
+function go(name){page=name;render();scrollTo(0,0)}
+function entries(items){
+ return [...items].reverse().map(i=>row(esc(i.note||i.category)+'<small>'+esc([i.date?.split('-').reverse().join('/'),i.category,i.method,i.part].filter(Boolean).join(' · '))+'</small>','<button onclick="edit(\''+i.id+'\')">'+money(i.amount)+'</button>')).join('')||'Nenhum lançamento.'
 }
 function render(){
- const state=current()
- const {plan,items}=state
- const {spent,card,free}=totals(state)
- const [year,m]=month.value.split('-').map(Number)
- const days=new Date(year,m,0).getDate()-new Date().getDate()+1
- el('balance').textContent=money(free)
- el('daily').textContent=month.value===today()?money(Math.max(0,Math.floor(free/days)))+' por dia até o fim do mês':''
- el('math').textContent=money(plan.income)+' de receita menos '+money(plan.fixed)+' de fixos, '+money(plan.goal)+' de aporte planejado e '+money(spent)+' lançados.'
- el('card').innerHTML=meter('Fatura do mês',card,plan.card)
- el('bars').innerHTML=categories.map(c=>meter(c,items.filter(i=>i.category===c).reduce((s,i)=>s+i.amount,0),plan[c])).join('')
- el('tip').textContent=!items.length?'Registre os gastos já feitos neste mês para calcular sua margem. Ajuste os valores iniciais em Editar orçamento.':free<0?'Faltam '+money(-free)+' para manter o aporte planejado e cobrir os gastos. Revise o orçamento.':plan.card&&card>=plan.card?'O cartão atingiu o teto. Confira as próximas parcelas antes de assumir novas compras.':'Para preservar o aporte, mantenha os próximos gastos dentro de '+money(free)+'. Desconte compromissos ainda sem lançamento.'
- el('settings').innerHTML=Object.entries(labels).map(([k,label])=>'<label>'+label+' (R$)<input required type="number" min="0" step=".01" inputmode="decimal" name="'+k+'" value="'+((plan[k]||0)/100)+'"></label>').join('')+'<button class="primary">Salvar neste mês</button>'
- const list=el('list')
- list.textContent=items.length?'':'Nenhum gasto registrado.'
- for(const item of [...items].reverse()){
-  const row=document.createElement('div')
-  row.className='entry'
-  row.textContent=(item.note||item.category)+' · '+item.method+' · '+money(item.amount)+' '
-  const remove=document.createElement('button')
-  remove.textContent='Excluir'
-  remove.onclick=()=>{
-   if(confirm('Excluir este lançamento?')){
-    state.items=items.filter(i=>i!==item)
-    save()
-   }
-  }
-  row.append(remove)
-  list.append(row)
+ const m=month.value
+ const {plan,items}=read(m)
+ const spent=sum(items)
+ const free=(plan.income||0)-(plan.fixed||0)-(plan.goal||0)-spent
+ const daily=Math.max(0,Math.floor(free/(days(m)-Number(today().slice(8))+1)))
+ const limits=categories.map(c=>meter(c,sum(items.filter(i=>i.category===c)),plan[c])).join('')
+ const card=meter('Fatura Itaú',bill(m),plan.card)
+ let html=''
+ if(page==='Início')html='<section class="hero">Disponível no mês<strong>'+money(free)+'</strong>'+
+ (m===today().slice(0,7)?money(daily)+' por dia até o fim do mês':'')+'</section>'+
+ '<section><h2>Seu orçamento</h2>'+row('Receita',money(plan.income||0))+row('Fixos reservados',money(plan.fixed||0))+row('Aporte planejado',money(plan.goal||0))+row('Gastos lançados',money(spent))+
+ '<p>'+(!plan.income?'Configure a receita em Ajustes.':free<0?'Faltam '+money(-free)+' para cumprir o plano. Revise os gastos e o aporte.':'Inclua os compromissos pendentes para atualizar sua margem.')+'</p></section><section>'+card+'<p>Incluída nos gastos lançados.</p><button onclick="go(\'Cartão\')">Ver próximas faturas →</button></section><section><h2>Por categoria</h2>'+limits+'</section>'
+ if(page==='Gastos')html='<button class="primary" onclick="edit()">Registrar gasto</button><section><h2>Movimentações</h2><small>Toque no valor para editar ou excluir.</small>'+entries(items)+'</section>'+importPanel()
+ if(page==='Cartão'){
+  const closing=shift(m,db.due<=db.close?-1:0)
+  const dates=db.close?'Fechamento previsto em '+Math.min(db.close,days(closing))+'/'+closing.slice(5)+' · Vencimento em '+Math.min(db.due,days(m))+'/'+m.slice(5):'Configure fechamento e vencimento em Ajustes.'
+  html='<section>'+card+'<p>'+dates+'</p>'+entries(items.filter(i=>i.method===credit))+'</section><section><h2>Próximas 12 faturas</h2><small>Valores já lançados, incluindo parcelas e recorrências.</small>'+Array.from({length:12},(_,i)=>{
+   const next=shift(m,i+1)
+   return row('<button onclick="month.value=\''+next+'\';render();scrollTo(0,0)">'+next.split('-').reverse().join('/')+'</button>',money(bill(next)))
+  }).join('')+'</section>'
+ }
+ if(page==='Ajustes')html='<section><h2>Orçamento deste mês</h2><p>Reserve apenas fixos sem lançamento. Zero desativa o limite da categoria.</p><form id="plan">'+Object.entries(fields).map(([k,label])=>number(k,label,(plan[k]||0)/100)).join('')+'<button class="primary">Salvar orçamento</button></form></section><section><h2>Cartão Itaú</h2><p>Informe os dois dias ou deixe ambos em zero. Compras a partir do fechamento entram no ciclo seguinte. Confira o mês sugerido com o banco. Alterações valem para novos lançamentos.</p><form id="cycle">'+number('close','Dia de fechamento',db.close,31,1)+number('due','Dia de vencimento',db.due,31,1)+'<button>Salvar calendário</button></form></section><section><h2>Backup local</h2><p>O arquivo contém todos os meses e pode ser lido por quem tiver acesso a ele.</p><button onclick="backup()">Salvar backup</button><p>Restaurar arquivo da versão 1 ou 2</p><input type="file" accept=".json" onchange="restore(this.files[0])"></section><small>Meu Mês · versão 2 · Dados neste dispositivo</small>'
+ $('view').innerHTML='<h1>'+page+'</h1>'+html
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===page))
+ if($('plan'))$('plan').onsubmit=e=>{
+  e.preventDefault()
+  const values=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,Math.round(v*100)]))
+  save(d=>write(d,m).plan=values)
+ }
+ if($('cycle'))$('cycle').onsubmit=e=>{
+  e.preventDefault()
+  const f=new FormData(e.target)
+  save(d=>{d.close=+f.get('close');d.due=+f.get('due')})
  }
 }
-month.onchange=()=>{if(!month.value)month.value=today();render()}
-el('settings').onsubmit=e=>{
- e.preventDefault()
- for(const [k,v] of new FormData(e.target))current().plan[k]=cents(v)
- save()
+function number(name,label,value,max=99999999,step=.01,min=0){
+ return '<label>'+label+'<input required type="number" inputmode="decimal" name="'+name+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>'
 }
-const form=el('expense')
-for(const c of categories)form.category.add(new Option(c,c))
-el('add').onclick=()=>{
- form.reset()
- form.period.value=month.value
- el('modal').showModal()
+function select(name,label,options,value){
+ return '<label>'+label+'<select name="'+name+'">'+options.map(o=>'<option '+(o===value?'selected':'')+'>'+o+'</option>').join('')+'</select></label>'
 }
-el('cancel').onclick=()=>el('modal').close()
-form.onsubmit=e=>{
- e.preventDefault()
- const item=Object.fromEntries(new FormData(form))
- item.amount=cents(item.amount)
- month.value=item.period
- current().items.push(item)
- el('modal').close()
- save()
+function show(title,body){
+ $('modal').innerHTML='<div class="row"><h2>'+title+'</h2><button onclick="document.getElementById(\'modal\').close()">Fechar</button></div>'+body
+ $('modal').showModal()
 }
-if(location.protocol==='https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')
-window.onpageshow=render
-render()
-</script>
-</html>
 
+function edit(id){
+ const m=month.value
+ const old=read(m).items.find(i=>i.id===id)
+ const date=old?old.date||'':today().startsWith(m)?today():m+'-01'
+ show(old?'Editar lançamento':'Novo gasto','<form id="entry">'+number('amount',old?'Valor deste lançamento':'Valor total da compra ou valor mensal',''+(old?old.amount/100:''),99999999,.01,.01)+
+ '<label>Descrição<input name="note" value="'+esc(old?.note)+'"></label>'+select('category','Categoria',categories,old?.category)+select('method','Pagamento',methods,old?.method)+
+ '<label>Data da compra<input type="date" name="date" value="'+date+'"></label><label>Mês do orçamento ou vencimento da fatura<input required type="month" name="period" value="'+m+'"></label>'+
+ (old?'<small>A edição vale apenas para este lançamento.</small>':select('mode','Distribuição',['Única','Parcelada','Mensal'])+'<div id="duration" hidden>'+number('count','Quantidade de meses consecutivos',12,120,1,1)+'</div>')+
+ '<button class="primary">Salvar</button></form>'+(old?'<button id="remove">Excluir lançamento</button>'+(old.series?'<button id="stop">Excluir este e os próximos da série</button>':''):''))
+ const form=$('entry')
+ const f=form.elements
+ function suggest(){
+  if(f.date.value)f.period.value=f.method.value===credit&&db.close?invoice(f.date.value,db):f.date.value.slice(0,7)
+ }
+ f.date.onchange=f.method.onchange=suggest
+ if(!old){
+  if(db.close) suggest()
+  f.mode.onchange=()=>$('duration').hidden=f.mode.value==='Única'
+ }else{
+  $('remove').onclick=()=>{if(confirm('Excluir este lançamento?'))save(d=>d.months[m].items=d.months[m].items.filter(i=>i.id!==id))}
+  if(old.series)$('stop').onclick=()=>{
+   if(confirm('Excluir a série a partir deste mês?'))save(d=>{
+    for(const [p,s] of Object.entries(d.months))if(p>=m)s.items=s.items.filter(i=>i.series!==old.series)
+   })
+  }
+ }
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const {amount,note,category,method,date,period,mode,count}=Object.fromEntries(new FormData(form))
+  const values=split(Math.round(amount*100),!mode||mode==='Única'?1:+count,mode==='Mensal')
+  if(values.includes(0))return alert('Reduza a quantidade de parcelas.')
+  save(d=>{
+   if(old)d.months[m].items=d.months[m].items.filter(i=>i.id!==id)
+   const series=values.length>1?crypto.randomUUID():old?.series
+   values.forEach((value,index)=>{
+    const target=shift(period,index)
+    const part=values.length===1?old?.part:(mode==='Mensal'?'Mensal ':'Parcela ')+(index+1)+'/'+values.length
+    const occurrence=date?shift(date.slice(0,7),index):target
+    const actual=mode==='Mensal'&&date?occurrence+'-'+pad(Math.min(+date.slice(8),days(occurrence))):date
+    write(d,target).items.push({...old,id:id||crypto.randomUUID(),series,part,amount:value,note,category,method,date:actual,period:target})
+   })
+   month.value=period
+  })
+ }
+}
+function backup(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}))
+ a.download='meu-mes-'+today()+'.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+async function restore(file){
+ if(!file)return
+ try{
+  const restored=normalize(JSON.parse(await file.text()))
+  if(confirm('Substituir todos os meses pelo backup? Salve uma cópia atual antes de continuar.')){
+   localStorage.setItem(key+'-antes-de-restaurar',JSON.stringify(db))
+   save(d=>Object.assign(d,restored))
+  }
+ }catch(e){alert('Não foi possível restaurar. '+e.message)}
+}
+function importPanel(){
+ return '<section><h2>Importar gastos do Itaú</h2><p>Escolha um extrato OFX ou CSV, ou uma fatura CSV. Revise os débitos e desmarque transferências, fixos já reservados e pagamentos de fatura. Créditos ficam fora do orçamento.</p>'+select('source','Origem',['Extrato','Fatura'])+'<input type="file" accept=".csv,.ofx" onchange="preview(this.files[0])"></section>'
+}
+function csv(text,sep){
+ const rows=[]
+ let quoted=false,field='',line=[]
+ for(let i=0;i<=text.length;i++){
+  const ch=text[i]??'\n'
+  if(ch==='"'){
+   if(quoted&&text[i+1]==='"'){field+='"';i++}
+   else quoted=!quoted
+  }else if(!quoted&&(ch===sep||ch==='\n')){
+   line.push(field.trim());field=''
+   if(ch==='\n'){rows.push(line);line=[]}
+  }else field+=ch
+ }
+ check(!quoted)
+ return rows
+}
+function parseDate(raw){
+ const br=raw?.match(/^(\d\d?)\/(\d\d?)\/(\d{4})/)
+ if(br)return br[3]+'-'+pad(br[2])+'-'+pad(br[1])
+ const digits=raw?.replace(/\D/g,'')||''
+ return digits.slice(0,4)+'-'+digits.slice(4,6)+'-'+digits.slice(6,8)
+}
+function parseAmount(raw){
+ let s=String(raw).replace(/R\$|\s/gi,'')
+ if(s.includes(','))s=s.replaceAll('.','').replace(',','.')
+ if(!/^[+-]?\d+(\.\d{1,2})?$/.test(s))return NaN
+ return Math.round(Number(s)*100)
+}
+const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+function parseFile(text,card){
+ let rows=[]
+ if(/<STMTTRN>/i.test(text)){
+  rows=text.split(/<STMTTRN>/i).slice(1).map(block=>{
+   const tag=k=>block.match(new RegExp('<'+k+'>([^<\\r\\n]*)','i'))?.[1]?.trim()
+   return [tag('DTPOSTED'),tag('MEMO')||tag('NAME'),tag('TRNAMT')]
+  })
+  card=false
+ }else{
+  const header=text.split(/\r?\n/).find(l=>/data|date/i.test(l)&&/valor|amount/i.test(l))
+  check(header)
+  const lines=csv(text.slice(text.indexOf(header)),header.includes(';')?';':',')
+  const names=lines.shift().map(clean)
+  const indexes=[/^(data|date)/,/^(lancamento|descricao|historico|estabelecimento|title|description|detalhe)/,/^(valor|amount)/].map(re=>names.findIndex(n=>re.test(n)))
+  check(indexes.every(i=>i>=0))
+  rows=lines.filter(l=>l.some(Boolean)).map(l=>indexes.map(i=>l[i]))
+ }
+ return rows.map(([date,note,raw])=>({date:parseDate(date),note:note||'',amount:parseAmount(raw)*(card?1:-1)}))
+}
+async function preview(file){
+ if(!file)return
+ try{
+  const bytes=await file.arrayBuffer()
+  let text=new TextDecoder().decode(bytes)
+  if(text.includes('�'))text=new TextDecoder('windows-1252').decode(bytes)
+  const card=document.querySelector('[name=source]').value==='Fatura'
+  const rows=parseFile(text,card)
+  const valid=rows.filter(i=>validDate(i.date)&&i.amount>0&&i.note)
+  check(valid.length)
+  const seen=new Set()
+  const existing=Object.values(db.months).flatMap(s=>s.items)
+  const lines=valid.map((i,n)=>{
+   i.period=card?month.value:i.date.slice(0,7)
+   i.method=card?credit:'Conta Itaú'
+   const signature=JSON.stringify([i.date,clean(i.note),i.amount])
+   const duplicate=seen.has(signature)||existing.some(j=>j.origin===signature||j.amount===i.amount&&(j.date===i.date||j.period===i.period&&clean(j.note)===clean(i.note)))
+   seen.add(signature)
+   i.origin=signature
+   const reason=duplicate?'Possível repetição':/fatura|pagamento recebido|pagto cart|transferencia/.test(clean(i.note))?'Revisar transferência ou pagamento':''
+   return '<section><label><input type="checkbox" name="take'+n+'" '+(reason?'':'checked')+'>'+esc(i.note)+' · '+money(i.amount)+'</label><small>'+i.date+' · Orçamento '+i.period+' '+reason+'</small>'+select('cat'+n,'Categoria',categories,'Outros')+'</section>'
+  }).join('')
+  show('Revisar importação','<p>'+valid.length+' gastos encontrados. '+(rows.length-valid.length)+' linhas ignoradas por sinal ou formato. '+(card?'Fatura positiva no mês selecionado.':'Débitos negativos no mês da transação.')+'</p><form id="batch">'+lines+'<button class="primary">Importar selecionados</button></form>')
+  $('batch').onsubmit=e=>{
+   e.preventDefault()
+   const f=new FormData(e.target)
+   save(d=>valid.forEach((i,n)=>{
+    if(f.has('take'+n))write(d,i.period).items.push({...i,category:f.get('cat'+n)})
+   }))
+  }
+ }catch(e){alert('Confira o formato. Use OFX de conta ou CSV com data, descrição e valor. Extrato com débitos negativos e fatura com compras positivas.')}
+}
+if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
+render()
+</script></body></html>
 
